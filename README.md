@@ -1,18 +1,31 @@
 # WEDM-SPD70
 
 Własny program do czujnika prędkości **iGPSPORT SPD70** (montowany na piaście, bez magnesu).
-Czujnik szybciej pokazuje ruszenie i zatrzymanie, działa z każdym licznikiem i telefonem przez Bluetooth, a nowe wersje wgrywa się bez kabla.
+**Usuwa około 5-sekundowe opóźnienie prędkości przy starcie**, które ma program fabryczny. Nadaje przez Bluetooth, a nowe wersje wgrywa się bez kabla.
 
 Projekt hobbystyczny i nieoficjalny, niezwiązany z firmą iGPSPORT.
 
 > **UWAGA: wgranie tego programu na zawsze usuwa program fabryczny.**
 > Pamięć czujnika jest zablokowana przez producenta, więc kopii fabrycznego programu nie da się zrobić, a producent nie udostępnia go do pobrania. **Powrotu do oryginału nie ma.** Pierwsze wgranie wymaga dostępu do płytki i lutowania. Robisz to na własne ryzyko.
 
+## Po co to powstało
+
+Z fabrycznym programem licznik po ruszeniu długo pokazuje 0 km/h. Czujnik przez kilka sekund upewnia się, że koło się kręci, a obroty wysyła paczkami co 1-1,5 s. Ten program wykrywa ruszenie już po 1/5 obrotu koła i od razu wysyła prędkość.
+
+| | Program fabryczny | Ten program |
+|---|---|---|
+| Prędkość po ruszeniu | po ok. 5 s | bez tego opóźnienia, start wykrywany po 1/5 obrotu koła |
+| Zero po zatrzymaniu | po ok. 3 s | czujnik zgłasza postój po ok. 0,5 s |
+| Wysyłanie obrotów | paczkami po 2-3, co 1-1,5 s | każdy obrót osobno |
+
+Czasy fabryczne zmierzyłem na jednym egzemplarzu z licznikiem Sigma ROX 11.1, z filmu 60 klatek na sekundę. Dla nowego programu podaję działanie czujnika. To, co widać na ekranie, zależy też od licznika.
+
+Wyjątek: po ponad 5 minutach postoju bez połączenia czujnik śpi i sprawdza ruch co 1 s, a po 18 minutach co 5 s. Wtedy pierwsze ruszenie zobaczy z takim opóźnieniem, a licznik musi się jeszcze połączyć.
+
 ## Co potrafi
 
 - Prędkość przez standardowe Bluetooth CSC (usługa 0x1816), czyli dla liczników, zegarków i aplikacji, które obsługują czujnik prędkości Bluetooth.
 - Dodatkowy, prosty protokół z gotową prędkością (charakterystyka 0xFF70). Korzysta z niego licznik [WEDM-ROX](https://github.com/WEDM-MINT/WEDM-ROX), a opis jest w [docs/PROTOKOL_BLE.md](docs/PROTOKOL_BLE.md).
-- Ruszenie wykrywane już po 1/5 obrotu koła, zatrzymanie po około 0,5 s.
 - Dwa połączenia naraz, np. licznik i telefon.
 - 8-24 odczyty akcelerometru na obrót, zależnie od drgań na drodze. Na postoju 2 na sekundę.
 - Pełny sen po 5 minutach bez ruchu i bez połączenia. Budzi go obrót koła.
