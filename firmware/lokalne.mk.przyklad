@@ -1,0 +1,4 @@
+# Skopiuj ten plik jako firmware/lokalne.mk i popraw wpisy. lokalne.mk nie trafia do git.
+SDK_ROOT := $(HOME)/nRF5_SDK_15.3.0_59ac345
+# Tylko dla wersji S312: klucz licencyjny z pliku nrf_sdm.h pakietu S312 (opis w README). Dla SD=s112 niepotrzebny.
+ANT_KLUCZ :=

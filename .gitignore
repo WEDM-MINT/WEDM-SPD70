@@ -1,0 +1,11 @@
+# klucze i ustawienia wlasne - nigdy do repozytorium
+firmware/klucze/
+firmware/lokalne.mk
+# pakiet radiowy S312 (pobiera sie samemu) i pliki budowania
+*.hex
+*.bin
+*.zip
+_build*/
+wydania/
+nagrania/
+__pycache__/

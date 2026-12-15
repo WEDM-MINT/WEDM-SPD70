@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Podglad czujnika</title>
+<!-- Okno podgladu czujnika SPD70W (serwer: podglad.py). -->
+<style>
+:root {
+  color-scheme: dark;
+  --tlo: #111214; --pow: #191919; --linia: #2c2e33; --siatka: #26282c;
+  --tekst: #efefef; --tekst2: #9c9c9c;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s7: #9887ef;
+  --zly: #eb6263; --dobry: #0aac23; --uwaga: #d28e05;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--tlo); color: var(--tekst); font: 14px system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--linia); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; }
+#nagraj.nagr { background: var(--zly); color: #fff; border-color: var(--zly); }
+#przewijanie { display: flex; gap: 10px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--linia); font-size: 12px; color: var(--tekst2); }
+#przewijanie input { flex: 1; }
+#status { color: var(--tekst2); flex: 1; min-width: 200px; }
+.grupa { display: flex; gap: 4px; align-items: center; }
+button { background: var(--pow); color: var(--tekst); border: 1px solid var(--linia); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+button:hover { border-color: var(--tekst2); }
+button.wl { background: var(--s1); border-color: var(--s1); color: #fff; }
+input { background: var(--pow); color: var(--tekst); border: 1px solid var(--linia); border-radius: 6px; padding: 5px 6px; font: inherit; width: 70px; }
+label { color: var(--tekst2); }
+main { padding: 12px 14px; display: grid; grid-template-columns: 1fr 340px; gap: 12px; }
+.kafle { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.kafel { background: var(--pow); border: 1px solid var(--linia); border-radius: 8px; padding: 8px 12px; }
+.kafel .n { color: var(--tekst2); font-size: 12px; }
+.kafel .w { font-size: 26px; font-variant-numeric: tabular-nums; }
+.kafel .d { color: var(--tekst2); font-size: 12px; }
+.wykres { background: var(--pow); border: 1px solid var(--linia); border-radius: 8px; padding: 8px 10px; position: relative; }
+.wykres h2 { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+.wykres .opis { color: var(--tekst2); font-size: 12px; margin-bottom: 4px; }
+.legenda { display: flex; gap: 12px; font-size: 12px; color: var(--tekst2); margin-bottom: 4px; flex-wrap: wrap; }
+.legenda i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+canvas { display: block; width: 100%; }
+.lewa { display: grid; gap: 12px; }
+.prawa { display: grid; gap: 12px; align-content: start; }
+#log, #konsola { font: 12px ui-monospace, monospace; white-space: pre-wrap; overflow-y: auto; color: var(--tekst2); }
+#log { height: 180px; }
+#konsola { height: 160px; }
+#dymek { position: fixed; pointer-events: none; background: #000d; border: 1px solid var(--linia); border-radius: 6px; padding: 6px 8px; font: 12px ui-monospace, monospace; display: none; white-space: pre; z-index: 9; }
+.zly { color: var(--zly); }
+/* dowolny czujnik BLE - to, co dotyczy tylko SPD70W, znika */
+body.inny .spd { display: none !important; }
+body:not(.inny) #inne { display: none; }
+#inne { grid-column: 1; display: grid; gap: 12px; align-content: start; }
+#wybor { background: var(--pow); color: var(--tekst); border: 1px solid var(--linia); border-radius: 10px; width: min(620px, 94vw); padding: 16px; }
+#wybor::backdrop { background: #0009; }
+#wybor h2 { font-size: 16px; margin: 0; }
+#lista { max-height: 60vh; overflow-y: auto; margin: 12px 0; }
+#lista > div { display: flex; gap: 12px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--linia); }
+#lista .kto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#lista small { color: var(--tekst2); display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="tytul">SPD70W - podglad</h1>
+  <button id="wybierz">wybierz czujnik</button>
+  <span id="status">lacze z programem...</span>
+  <div class="grupa spd" title="Co czujnik wysyla. Po rozlaczeniu czujnik sam wraca do 'wyl.' (bateria).">
+    <label>Tryb:</label>
+    <button data-tryb="0">wyl.</button>
+    <button data-tryb="1">stan</button>
+    <button data-tryb="2">zdarzenia</button>
+    <button data-tryb="3">ciagle</button>
+  </div>
+  <div class="grupa spd" title="Wstrzas = skok miedzy probkami wiekszy niz prog w X/Z (w osi kola Y polowa progu). Domyslnie 2000 mg.">
+    <label>prog wstrzasu</label><input id="prog" type="number" placeholder="2000" min="100" max="16000" step="100"><label>mg</label>
+  </div>
+  <div class="grupa"><label>obwod</label><input id="obwod" type="number" value="2105"><label>mm</label></div>
+  <div class="grupa">
+    <label>okno</label>
+    <button data-okno="5">5 s</button><button data-okno="10">10 s</button><button data-okno="15">15 s</button><button data-okno="30">30 s</button><button data-okno="120">2 min</button>
+  </div>
+  <button id="pauza">zatrzymaj obraz</button>
+  <div class="grupa"><input id="nazwa_nagr" style="width:150px" placeholder="nazwa nagrania"><button id="nagraj">nagrywaj</button><span id="czas_nagr"></span></div>
+</header>
+<div id="przewijanie"><label>przewijanie</label><input id="suwak" type="range" min="0" max="1000" value="1000"><button id="nazywo" class="wl">na zywo</button><span id="pozycja"></span></div>
+<main>
+  <div class="kafle" id="i_kafle" hidden></div>
+  <div class="kafle spd">
+    <div class="kafel"><div class="n">predkosc (czujnik)</div><div class="w" id="k_v">-</div><div class="d" id="k_v2">km/h</div></div>
+    <div class="kafel"><div class="n">obroty - czujnik</div><div class="w" id="k_obr">-</div><div class="d" id="k_obr2">od otwarcia okna</div></div>
+    <div class="kafel"><div class="n">obroty - obroty.c na PC</div><div class="w" id="k_sym">-</div><div class="d" id="k_sym2">od otwarcia okna, z surowych probek</div></div>
+    <div class="kafel"><div class="n">wstrzasy</div><div class="w" id="k_ws">0</div><div class="d" id="k_ws2">&nbsp;</div></div>
+    <div class="kafel"><div class="n">stan</div><div class="w" id="k_stan">-</div><div class="d" id="k_stan2">&nbsp;</div></div>
+    <div class="kafel"><div class="n">dane</div><div class="w" id="k_rs">0</div><div class="d" id="k_rs2">ramek/s, luk 0</div></div>
+  </div>
+  <div id="inne"></div>
+  <div class="lewa spd">
+    <div class="wykres">
+      <h2>Przyspieszenie - surowe probki</h2>
+      <div class="opis">Osie czujnika w mg. Kolo kreci sie w X-Z (sinusy przesuniete o 1/4), Y to os kola - przy rownej jezdzie prawie plaska. Czerwone pasy = wstrzas, kreski u dolu = zdarzenie algorytmu (start, obrot, stop).</div>
+      <div class="legenda"><span><i style="background:var(--s1)"></i>X</span><span><i style="background:var(--s2)"></i>Y (os kola)</span><span><i style="background:var(--s3)"></i>Z</span><span><i style="background:var(--zly)"></i>wstrzas</span></div>
+      <canvas id="c_acc" height="230"></canvas>
+    </div>
+    <div class="wykres">
+      <h2>Promien - odleglosc probki od srodka okregu</h2>
+      <div class="opis">Grawitacja ma zawsze 1 g, wiec przy dobrym pomiarze promien jest blisko 1000 mg (pas). Probki daleko od pasa daja zly kat - tu widac, ktore wstrzasy psuja liczenie.</div>
+      <canvas id="c_r" height="150"></canvas>
+    </div>
+    <div class="wykres">
+      <h2>Predkosc</h2>
+      <div class="opis">Czujnik: z kata kola w ramkach stanu (co 0,25 s). PC: obroty.c na surowych probkach (tylko tryb "ciagle"; w "zdarzeniach" ma przerwy).</div>
+      <div class="legenda"><span><i style="background:var(--s1)"></i>czujnik</span><span><i style="background:var(--s7)"></i>obroty.c na PC</span><span><i style="background:var(--dobry)"></i>do licznika (czasy obrotow)</span></div>
+      <canvas id="c_v" height="170"></canvas>
+    </div>
+    <div class="wykres">
+      <h2>Czestotliwosc pomiarow</h2>
+      <div class="opis">Ile razy na sekunde czujnik odczytywal akcelerometr - z odstepu miedzy kolejnymi probkami. Przerwa w linii = zgubione dane. Pelny obraz tylko w trybie "ciagle".</div>
+      <canvas id="c_hz" height="130"></canvas>
+    </div>
+  </div>
+  <div class="prawa">
+    <div class="wykres spd">
+      <h2>Kolo (X-Z, ostatnie 2 s)</h2>
+      <div class="opis">Kropki ukladaja sie w okrag 1 g wokol srodka (krzyzyk). Odsrodkowa przesuwa srodek. Czerwone = wstrzas.</div>
+      <canvas id="c_xz" height="300"></canvas>
+    </div>
+    <div class="wykres spd">
+      <h2>Zdarzenia</h2>
+      <div id="log"></div>
+    </div>
+    <div class="wykres">
+      <h2>Konsola czujnika</h2>
+      <div id="konsola"></div>
+      <div class="grupa" style="margin-top:6px"><input id="pol" style="flex:1;width:auto" placeholder="polecenie (info, pomoc) albo # znacznik do nagrania"><button id="wyslij">wyslij</button><button id="info" class="spd">info</button><button id="aktualizuj" class="spd" title="wgrywa najnowsza paczke z firmware/paczki (ok. 1 min)">aktualizuj</button></div>
+    </div>
+  </div>
+</main>
+<dialog id="wybor"><div class="grupa"><h2 style="flex:1">Czujniki w zasiegu</h2><span id="szuka" style="color:var(--tekst2)"></span><button id="jeszcze">szukaj</button><button id="zamknij">zamknij</button></div><div id="lista"></div></dialog>
+<div id="dymek"></div>
+<script>
+// ---- dane (czas = sekundy czujnika: tykniecie / 256) ----
+// dekoder oddaje czas w 1/256 s (TYKN w podglad_dekoder.py, takze ze starych nagran) - przy 32 os czasu byla 8 razy za dluga
+const TYK = 256, PELNY = 5760, TRZYMAJ = 600;   // 10 min historii do przewijania (bylo 130 s)
+const D = { acc: [], sym: [], stan: [], vsym: [], vlic: [], zd: [], ws: 0, luk: 0, ramki: 0, ramkiOst: 0, obr0: null, sym0: null, prawdziwe: null };
+let dziura = true;     // przed nastepna probka brakuje danych (poczatek, luka) - odstep nic nie mowi
+let okno = 15, pauza = false, obwod = 2105, tryb = null, teraz = 0;
+const $ = id => document.getElementById(id);
+
+function obetnij(a, t) { let i = 0; while (i < a.length && a[i][0] < t) i++; if (i) a.splice(0, i); }
+
+function log(tekst, klasa) {
+  const l = $('log'), d = document.createElement('div');
+  d.textContent = tekst; if (klasa) d.className = klasa;
+  l.prepend(d); while (l.childNodes.length > 200) l.lastChild.remove();
+}
+function czas(t) { return (t).toFixed(2) + ' s'; }
+
+function kmhZKata(dk, dt) { return dt > 0 ? Math.abs(dk) / PELNY / dt * obwod / 1000 * 3.6 : 0; }
+
+function przyjmij(z) {
+  D.ramki++;
+  if (z.typ === 'stan') {
+    const t = z.tyk / TYK, p = D.stan[D.stan.length - 1];
+    let v = 0;
+    if (p && t > p.t) v = kmhZKata(z.kat - p.kat, t - p.t);
+    if (!z.jedzie) v = 0;
+    const vc = z.okres ? obwod / 1000 / (z.okres / 1024) * 3.6 : 0;
+    D.stan.push(Object.assign({ t, v, vc }, z));
+    teraz = Math.max(teraz, t);
+    if (D.obr0 === null) D.obr0 = z.obroty;
+    if (z.z_start) { log(czas(t) + '  START'); D.zd.push([t, 'start']); }
+    if (z.z_stop) { log(czas(t) + '  STOP'); D.zd.push([t, 'stop']); }
+    $('k_v').textContent = v.toFixed(1);
+    $('k_v2').textContent = z.start && vc ? 'chwilowa ' + vc.toFixed(1) + ' km/h' : 'km/h';
+    $('k_obr').textContent = z.obroty - D.obr0;
+    $('k_obr2').textContent = D.prawdziwe !== null ? 'demo - naprawde: ' + D.prawdziwe.toFixed(0) : 'licznik w czujniku: ' + z.obroty;
+    $('k_stan').textContent = z.jedzie ? (z.start ? 'rusza' : 'jedzie') : 'stoi';
+    $('k_stan2').textContent = 'srodek ' + z.cx + ', ' + z.cz + ' mg';
+  } else if (z.typ === 'probki') {
+    for (const [tk, x, y, zz, f] of z.p) {
+      const t = tk / TYK;
+      // czestotliwosc odczytow z odstepu probek; 0 = nieznana. Na postoju odczyt jest
+      // co 0,5 s, wiec odstep ponad 1,5 s to brak danych (tryb "zdarzenia", rozlaczenie), a nie rzadszy pomiar.
+      const pa = D.acc[D.acc.length - 1], dt = pa ? t - pa[0] : 0;
+      D.acc.push([t, x, y, zz, f, !dziura && dt > 0 && dt <= 1.5 ? 1 / dt : 0]);
+      dziura = false;
+      teraz = Math.max(teraz, t);
+      if (f & 1) { D.ws++; log(czas(t) + '  wstrzas  x=' + x + ' y=' + y + ' z=' + zz + ' mg', 'zly'); }
+      if (f & 2) D.zd.push([t, 'alg']);
+    }
+    for (const [tk, kat, obr, cx, cz, zm, tz] of z.sym || []) {
+      const t = tk / TYK;
+      // predkosc, ktora dostaje licznik - z czasow zdarzen (jak licznik: d_obroty / d_czas),
+      // ten sam kod co w czujniku. Linie z kata (co 0,25 s) skacza, a licznik ich nie widzi.
+      const p = D.sym[D.sym.length - 1];
+      if (p && tz !== undefined && p[6] !== undefined && (obr !== p[2] || (zm & 4))) {
+        const dt = ((tz - p[6]) >>> 0) / 1024, dn = obr - p[2];
+        if (zm & 4 && !dn) D.vlic.push([t, 0]);
+        else if (dn > 0 && dt > 0 && dt < 4) D.vlic.push([t, dn * obwod / 1000 / dt * 3.6]);
+      }
+      if (D.sym0 === null) D.sym0 = obr;
+      D.sym.push([t, kat, obr, cx, cz, zm, tz]);
+      // predkosc obroty.c: kat sprzed ok. 0,25 s
+      let j = D.sym.length - 1; while (j > 0 && t - D.sym[j][0] < 0.25) j--;
+      const s0 = D.sym[j];
+      D.vsym.push([t, t - s0[0] > 0.1 ? kmhZKata(kat - s0[1], t - s0[0]) : 0]);
+    }
+    if (D.sym.length) {
+      const s = D.sym[D.sym.length - 1];
+      $('k_sym').textContent = s[2] - D.sym0;
+
+    }
+    $('k_ws').textContent = D.ws;
+  } else if (z.typ === 'luka') {
+    D.luk++; dziura = true; log(czas(teraz) + '  LUKA - radio nie nadazylo, czesc probek zgubiona', 'zly');
+  } else if (z.typ === 'tekst') {
+    const k = $('konsola'); k.textContent += z.s; k.scrollTop = k.scrollHeight;
+  } else if (z.typ === 'lista') { pokazListe(z); D.ramki--;
+  } else if (z.typ === 'nowe') { czysc();
+  } else if (z.typ === 'inne') { przyjmijInne(z);
+  } else if (z.typ === 'status') {
+    if (z.zrodlo === 'inny' !== document.body.classList.contains('inny')) { document.body.classList.toggle('inny', z.zrodlo === 'inny'); $('i_kafle').hidden = z.zrodlo !== 'inny'; }
+    if (z.zrodlo !== 'inny') $('tytul').textContent = 'SPD70W - podglad'; else if (/^polaczono z /.test(z.s)) $('tytul').textContent = z.s.slice(12);
+    $('status').textContent = z.s + (z.plik ? '   |   nagranie: ' + z.plik : '');
+    nagr = !!z.nagr; tNagr = z.t_nagr || 0;
+    $('nagraj').textContent = nagr ? 'zakoncz nagrywanie' : 'nagrywaj'; $('nagraj').classList.toggle('nagr', nagr);
+    if (z.tryb !== undefined) zaznaczTryb(z.tryb);
+    if (z.tempo && z.tempo !== tempoOdtw) { tempoOdtw = z.tempo; przes = null; }
+  } else if (z.typ === 'demo') {
+    D.prawdziwe = z.prawdziwe - (D.prawdziwe0 ?? (D.prawdziwe0 = z.prawdziwe));
+  } else if (z.typ === 'znacznik') {
+    const t = z.t != null ? z.t / TYK : teraz;
+    log(czas(t) + '  ZNACZNIK: ' + z.s); D.zd.push([t, 'zn']);
+  } else if (z.typ === 'blad') {
+    log(z.s, 'zly');
+  }
+  const od = teraz - TRZYMAJ;
+  if (D.acc.length > 25000) { obetnij(D.acc, od); obetnij(D.sym, od); obetnij(D.vsym, od); obetnij(D.vlic, od); }
+}
+// stan trzyma obiekty - wlasne obcinanie
+setInterval(() => { const od = teraz - TRZYMAJ; let i = 0; while (i < D.stan.length && D.stan[i].t < od) i++; if (i) D.stan.splice(0, i); obetnij(D.zd, od); }, 5000);
+setInterval(() => { $('k_rs').textContent = D.ramki - D.ramkiOst; D.ramkiOst = D.ramki; $('k_rs2').textContent = 'ramek/s, luk ' + D.luk; }, 1000);
+
+// ---- wykresy ----
+// dane przychodza paczkami (Bluetooth), wiec wykres
+// nie skacze do najnowszej probki, tylko przesuwa sie rowno z zegarem komputera, ok. 0,4 s za danymi.
+const OPOZN = 0.4;
+let przes = null, tEkr = 0, tempoOdtw = 1;
+function zegarEkranu() {
+  // przy --tempo N dane plyna N razy szybciej niz zegar komputera;
+  // bez mnoznika przesuniecie co ok. 0,5 s przekraczalo 1,5 s i obraz przeskakiwal (szarpanie).
+  const loc = performance.now() / 1000 * tempoOdtw;
+  if (pauza) return tEkr;
+  const cel = teraz - loc;                       // przesuniecie czas czujnika - czas komputera
+  if (przes === null || Math.abs(cel - przes) > 1.5) przes = cel;   // start, przerwa, przeskok - od razu
+  else przes += (cel - przes) * 0.02;            // lagodnie: zadnych szarpniec
+  tEkr = Math.min(loc + przes - (document.body.classList.contains('inny') ? 1.2 : OPOZN), teraz);   // zwykle czujniki wysylaja co ok. 1 s
+  return tEkr;
+}
+const KOL = {};
+const kol = n => KOL[n] || (KOL[n] = getComputedStyle(document.documentElement).getPropertyValue(n).trim());
+let hoverT = null;
+// przewijanie wykresow w poziomie. wid = null - na zywo; liczba = koniec okna (s czujnika).
+let wid = null, tWid = 0;
+function najstarszy() { const i = Object.values(INNE); return i.length ? Math.min(...i.map(q => q.d[0][0])) : D.acc.length ? D.acc[0][0] : teraz; }
+function ustawWid(t) {
+  const lo = najstarszy() + okno, hi = zegarEkranu();
+  wid = (t === null || t >= hi - 0.05) ? null : Math.max(Math.min(t, hi), Math.min(lo, hi));
+  $('nazywo').classList.toggle('wl', wid === null);
+}
+
+function przygotuj(c) {
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const h = +c.getAttribute('height');
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(r.width * dpr); c.height = Math.round(h * dpr); c.style.height = h + 'px';
+  }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, r.width, h);
+  return { g, w: r.width, h };
+}
+
+// Os czasu + os Y z siatka; zwraca funkcje przeliczajace
+function osie(g, w, h, t0, t1, y0, y1, jedn) {
+  const L = 52, R = 8, T = 6, B = 20;
+  const X = t => L + (t - t0) / (t1 - t0) * (w - L - R);
+  const Y = v => T + (1 - (v - y0) / (y1 - y0)) * (h - T - B);
+  g.font = '11px system-ui'; g.fillStyle = kol('--tekst2'); g.strokeStyle = kol('--siatka'); g.lineWidth = 1;
+  const krok = ladnyKrok((y1 - y0) / 4);
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let v = Math.ceil(y0 / krok) * krok; v <= y1; v += krok) {
+    g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke();
+    g.fillText(krok < 1 ? v.toFixed(krok < 0.1 ? 2 : 1) : Math.round(v), L - 6, Y(v));
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  const kt = ladnyKrok((t1 - t0) / 6);
+  for (let t = Math.ceil(t0 / kt) * kt; t <= t1; t += kt) g.fillText(t.toFixed(kt < 1 ? 1 : 0) + ' s', X(t), h - B + 4);
+  g.save(); g.translate(10, h / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText(jedn, 0, 0); g.restore();
+  return { X, Y, L, R, T, B };
+}
+// skala osi Y: rosnie od razu (nic nie wychodzi poza wykres), maleje powoli (bez skakania co klatke)
+const SKALA = {};
+function gladko(k, [a, b]) {
+  const m = SKALA[k] || (SKALA[k] = { a, b });
+  m.a = a < m.a ? a : m.a + (a - m.a) * 0.03;
+  m.b = b > m.b ? b : m.b + (b - m.b) * 0.03;
+  return [m.a, m.b];
+}
+function ladnyKrok(x) { const p = Math.pow(10, Math.floor(Math.log10(x || 1))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+
+function linia(g, dane, X, Y, i, kolor, t0, przerwa, t1 = Infinity) {
+  g.strokeStyle = kolor; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+  let pt = null;
+  for (const d of dane) {
+    if (d[0] < t0) continue;
+    if (d[0] > t1) break;
+    const x = X(d[0]), y = Y(typeof i === 'function' ? i(d) : d[i]);
+    if (pt === null || d[0] - pt > przerwa) g.moveTo(x, y); else g.lineTo(x, y);
+    pt = d[0];
+  }
+  g.stroke();
+}
+
+function zakres(dane, idx, t0, min, max, t1 = Infinity) {
+  let a = Infinity, b = -Infinity;
+  for (const d of dane) if (d[0] >= t0 && d[0] <= t1) for (const i of idx) { const v = typeof i === 'function' ? i(d) : d[i]; if (v < a) a = v; if (v > b) b = v; }
+  if (a === Infinity) { a = min; b = max; }
+  a = Math.min(a, min); b = Math.max(b, max);
+  const m = (b - a) * 0.05; return [a - m, b + m];
+}
+
+function crosshair(g, o, h) {
+  if (hoverT === null) return;
+  g.strokeStyle = kol('--tekst2'); g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath(); g.moveTo(o.X(hoverT), o.T); g.lineTo(o.X(hoverT), h - o.B); g.stroke(); g.setLineDash([]);
+}
+
+let osieAcc, osieR, osieV, osieHz, przeciaganie = false;
+function rysuj() {
+  requestAnimationFrame(rysuj);
+  const tz = zegarEkranu(), t1 = tWid = wid === null ? tz : wid, t0 = t1 - okno;
+  { const lo = najstarszy() + okno, zakr = Math.max(tz - lo, 0.001);
+    if (!przeciaganie) $('suwak').value = tz - lo < 0.05 ? 1000 : Math.round(1000 * Math.min(1, Math.max(0, (t1 - lo) / zakr)));
+    $('pozycja').textContent = wid === null ? 'na zywo' : (tz - t1).toFixed(1) + ' s wstecz'; }
+  if (document.body.classList.contains('inny')) return rysujInne(t0, t1);
+  // 1. przyspieszenie
+  { const { g, w, h } = przygotuj($('c_acc'));
+    const [y0, y1] = gladko('acc', zakres(D.acc, [1, 2, 3], t0, -1500, 1500, t1));
+    const o = osieAcc = osie(g, w, h, t0, t1, y0, y1, 'mg');
+    g.fillStyle = kol('--zly') + '55';
+    for (const d of D.acc) if (d[0] >= t0 && d[0] <= t1 && (d[4] & 1)) g.fillRect(o.X(d[0]) - 2, o.T, 4, h - o.T - o.B);
+    linia(g, D.acc, o.X, o.Y, 1, kol('--s1'), t0, 0.3, t1);
+    linia(g, D.acc, o.X, o.Y, 2, kol('--s2'), t0, 0.3, t1);
+    linia(g, D.acc, o.X, o.Y, 3, kol('--s3'), t0, 0.3, t1);
+    g.strokeStyle = kol('--tekst2'); g.lineWidth = 2;
+    for (const [t, r] of D.zd) if (t >= t0 && t <= t1) { g.beginPath(); g.moveTo(o.X(t), h - o.B); g.lineTo(o.X(t), r === 'zn' ? o.T : h - o.B - (r === 'alg' ? 6 : 14)); g.stroke(); }
+    crosshair(g, o, h);
+  }
+  // 2. promien wzgledem srodka z obroty.c (PC), bez srodka - wzgledem zera
+  { const { g, w, h } = przygotuj($('c_r'));
+    const pr = promienie(t0, t1);
+    const [y0, y1] = gladko('r', zakres(pr, [1], t0, 0, 2000, t1));
+    const o = osieR = osie(g, w, h, t0, t1, Math.max(0, y0), y1, 'mg');
+    g.fillStyle = kol('--dobry') + '22'; g.fillRect(o.L, o.Y(1300), w - o.L - o.R, o.Y(700) - o.Y(1300));
+    g.fillStyle = kol('--s1');
+    for (const d of pr) { g.fillStyle = (d[2] & 1) ? kol('--zly') : kol('--s1'); g.beginPath(); g.arc(o.X(d[0]), o.Y(d[1]), 2, 0, 7); g.fill(); }
+    crosshair(g, o, h);
+  }
+  // 3. predkosc
+  { const { g, w, h } = przygotuj($('c_v'));
+    const st = D.stan.filter(s => s.t >= t0 - 0.5 && s.t <= t1).map(s => [s.t, s.v]);
+    const [y0, y1] = gladko('v', zakres(st.concat(D.vsym, D.vlic), [1], t0, 0, 10, t1));
+    const o = osieV = osie(g, w, h, t0, t1, 0, y1, 'km/h');
+    linia(g, D.vsym, o.X, o.Y, 1, kol('--s7'), t0, 0.5, t1);
+    linia(g, st, o.X, o.Y, 1, kol('--s1'), t0, 1, t1);
+    linia(g, D.vlic, o.X, o.Y, 1, kol('--dobry'), t0, 3, t1);
+    crosshair(g, o, h);
+  }
+  // 3b. czestotliwosc odczytow: odcinek poziomy od poprzedniej probki do tej (schodki, bez skosow miedzy wartosciami)
+  { const { g, w, h } = przygotuj($('c_hz'));
+    const [, y1] = gladko('hz', zakres(D.acc, [5], t0, 0, 34, t1));
+    const o = osieHz = osie(g, w, h, t0, t1, 0, y1, 'na sekunde');
+    g.save(); g.beginPath(); g.rect(o.L, 0, w - o.L - o.R, h); g.clip();
+    g.strokeStyle = kol('--s1'); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+    let ciagla = false;
+    for (let i = 1; i < D.acc.length; i++) {
+      const d = D.acc[i], a = D.acc[i - 1][0];
+      if (d[0] < t0) continue;
+      if (a > t1) break;
+      if (!d[5]) { ciagla = false; continue; }
+      if (ciagla) g.lineTo(o.X(a), o.Y(d[5])); else g.moveTo(o.X(a), o.Y(d[5]));
+      g.lineTo(o.X(d[0]), o.Y(d[5])); ciagla = true;
+    }
+    g.stroke(); g.restore();
+    crosshair(g, o, h);
+  }
+  // 4. kolo X-Z
+  { const { g, w, h } = przygotuj($('c_xz'));
+    const sw = najblizszy(D.stan.map(q => [q.t, q]), t1), ost = sw ? sw[1] : null, cx = ost ? ost.cx : 0, cz = ost ? ost.cz : 0;   // srodek z chwili konca okna (przewijanie)
+    const pr = D.acc.filter(d => d[0] >= t1 - 2 && d[0] <= t1);
+    let m = 2000; for (const d of pr) m = Math.max(m, Math.abs(d[1] - cx) * 1.05, Math.abs(d[3] - cz) * 1.05);
+    const s = Math.min(w, h) / 2 - 10, sx = w / 2, sz = h / 2;
+    const P = (x, z) => [sx + (x - cx) / m * s, sz - (z - cz) / m * s];
+    g.strokeStyle = kol('--siatka'); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(sx - s, sz); g.lineTo(sx + s, sz); g.moveTo(sx, sz - s); g.lineTo(sx, sz + s); g.stroke();
+    g.strokeStyle = kol('--dobry'); g.setLineDash([4, 4]); g.beginPath(); g.arc(sx, sz, 1000 / m * s, 0, 7); g.stroke(); g.setLineDash([]);
+    pr.forEach((d, i) => { const [a, b] = P(d[1], d[3]); g.fillStyle = (d[4] & 1) ? kol('--zly') : kol('--s1'); g.globalAlpha = 0.3 + 0.7 * i / pr.length; g.beginPath(); g.arc(a, b, (d[4] & 1) ? 4 : 3, 0, 7); g.fill(); });
+    g.globalAlpha = 1;
+    g.strokeStyle = kol('--tekst'); g.lineWidth = 2; g.beginPath(); g.moveTo(sx - 6, sz); g.lineTo(sx + 6, sz); g.moveTo(sx, sz - 6); g.lineTo(sx, sz + 6); g.stroke();
+    g.fillStyle = kol('--tekst2'); g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText('X ->  (skala +-' + Math.round(m) + ' mg, przerywany okrag = 1 g)', 6, h - 16);
+  }
+}
+// promien probki od srodka: srodek z obroty.c na PC (ta sama chwila), a gdy go brak - ze stanu czujnika
+function promienie(t0, t1) {
+  const wyn = []; let j = 0;
+  for (const d of D.acc) {
+    if (d[0] < t0) continue;
+    if (d[0] > t1) break;
+    while (j + 1 < D.sym.length && D.sym[j + 1][0] <= d[0]) j++;
+    let cx = 0, cz = 0;
+    if (D.sym.length && Math.abs(D.sym[j][0] - d[0]) < 0.05) { cx = D.sym[j][3]; cz = D.sym[j][4]; }
+    wyn.push([d[0], Math.hypot(d[1] - cx, d[3] - cz), d[4]]);
+  }
+  return wyn;
+}
+
+// ---- dymek (wspolny czas na wszystkich wykresach czasu) ----
+function najblizszy(a, t) { let lo = 0, hi = a.length - 1; if (hi < 0) return null; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m][0] < t) lo = m + 1; else hi = m; } if (lo > 0 && Math.abs(a[lo - 1][0] - t) < Math.abs(a[lo][0] - t)) lo--; return a[lo]; }
+function myszWykresu(c, dajOsie, opis) {
+  c.addEventListener('mousemove', e => {
+    const o = dajOsie(); if (!o) return;
+    const r = c.getBoundingClientRect(), x = e.clientX - r.left;
+    const t1 = tWid, t0 = t1 - okno;
+    if (ciag) { ustawWid(ciag.t1 - (x - ciag.x) / (r.width - o.L - o.R) * okno); }
+    hoverT = t0 + (x - o.L) / (r.width - o.L - o.R) * okno;
+    const txt = 't = ' + hoverT.toFixed(2) + ' s\n' + opis();
+    const dm = $('dymek'); dm.textContent = txt; dm.style.display = 'block';
+    dm.style.left = (e.clientX + 14) + 'px'; dm.style.top = (e.clientY + 14) + 'px';
+  });
+  c.addEventListener('mouseleave', () => { hoverT = null; $('dymek').style.display = 'none'; });
+  // przewijanie: kolko myszy (1/10 okna na klik) i przeciaganie lewym przyciskiem
+  c.addEventListener('wheel', e => { e.preventDefault(); const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) > 0 ? 1 : -1; ustawWid(tWid + d * okno / 10); }, { passive: false });
+  c.addEventListener('mousedown', e => { if (e.button === 0) { ciag = { x: e.clientX - c.getBoundingClientRect().left, t1: tWid }; c.style.cursor = 'grabbing'; } });
+}
+function opisSpd() {
+    const a = najblizszy(D.acc, hoverT), s = najblizszy(D.stan.map(q => [q.t, q]), hoverT), v = najblizszy(D.vsym, hoverT);
+    let txt = '';
+    if (a && Math.abs(a[0] - hoverT) < 0.2) txt += '\nX ' + a[1] + '  Y ' + a[2] + '  Z ' + a[3] + ' mg' + ((a[4] & 1) ? '  WSTRZAS' : '');
+    if (s && Math.abs(s[0] - hoverT) < 0.5) txt += '\nczujnik: ' + s[1].v.toFixed(1) + ' km/h, obroty ' + s[1].obroty + (s[1].jedzie ? '' : ' (stoi)');
+    if (v && Math.abs(v[0] - hoverT) < 0.5) txt += '\nobroty.c PC: ' + v[1].toFixed(1) + ' km/h';
+    const n = D.acc.find(d => d[0] >= hoverT);      // odstep, w ktorym stoi kursor, konczy nastepna probka
+    if (n && n[5]) txt += '\npomiary: ' + n[5].toFixed(n[5] < 10 ? 1 : 0) + ' na sekunde';
+    return txt.trim();
+}
+for (const [id, f] of Object.entries({ c_acc: () => osieAcc, c_r: () => osieR, c_v: () => osieV, c_hz: () => osieHz })) myszWykresu($(id), f, opisSpd);
+
+let ciag = null;
+window.addEventListener('mouseup', () => { ciag = null; document.querySelectorAll('canvas').forEach(c => { c.style.cursor = ''; }); });
+// ---- dowolny czujnik BLE: kafel i wykres na kazda wartosc ----
+const INNE = {};
+const BARWY = ['--s1', '--s2', '--s3', '--s7'];
+const naEkran = (q, v) => q.j === 'obr/s kola' ? v * obwod * 0.0036 : v;
+const liczba = (q, v) => naEkran(q, v).toFixed(q.j === 'obr/s kola' || q.j === 'km/h' ? 1 : 0);
+const jedn = q => q.j === 'obr/s kola' ? 'km/h' : q.j;
+function czysc() {
+  for (const k in INNE) { INNE[k].kaf.remove(); INNE[k].wyk.remove(); delete INNE[k]; }
+  Object.assign(D, { acc: [], sym: [], stan: [], vsym: [], vlic: [], zd: [], ws: 0, luk: 0, obr0: null, sym0: null });
+  for (const k in SKALA) delete SKALA[k];
+  teraz = 0; przes = null; dziura = true; hoverT = null; ustawWid(null); $('konsola').textContent = ''; $('log').textContent = '';
+}
+function przyjmijInne(z) {
+  if (z.t < teraz - 5) czysc();      // program uruchomiony od nowa - czas liczony od zera
+  teraz = Math.max(teraz, z.t);
+  for (const [n, v, j] of z.w) {
+    let q = INNE[n];
+    if (!q) {
+      q = INNE[n] = { j, d: [], barwa: BARWY[Object.keys(INNE).length % BARWY.length], kaf: document.createElement('div'), wyk: document.createElement('div') };
+      q.kaf.className = 'kafel'; q.kaf.innerHTML = '<div class="n"></div><div class="w"></div><div class="d"></div>';
+      q.kaf.children[0].textContent = n; q.kaf.children[2].textContent = jedn(q); $('i_kafle').append(q.kaf);
+      q.wyk.className = 'wykres'; q.wyk.innerHTML = '<h2></h2><canvas height="190"></canvas>'; q.wyk.children[0].textContent = n;
+      if (n !== 'bateria') $('inne').append(q.wyk);
+      q.c = q.wyk.children[1]; myszWykresu(q.c, () => q.o, () => { const p = najblizszy(q.d, hoverT); return p ? n + ': ' + liczba(q, p[1]) + ' ' + jedn(q) : ''; });
+    }
+    q.d.push([z.t, v]); if (q.d.length > 12000) q.d.splice(0, 2000);
+    q.kaf.children[1].textContent = liczba(q, v);
+  }
+}
+function rysujInne(t0, t1) {
+  for (const [n, q] of Object.entries(INNE)) {
+    if (!q.c.isConnected) continue;
+    const { g, w, h } = przygotuj(q.c), f = d => naEkran(q, d[1]);
+    const wid = q.d.filter(d => d[0] >= t0 && d[0] <= t1).map(f), lo = wid.length ? Math.min(...wid) : 0, hi = wid.length ? Math.max(...wid) : 1;
+    const odZera = n === 'predkosc' || n === 'kadencja' || (n === 'moc' && lo >= 0), m = Math.max((hi - lo) * 0.15, 2);
+    const [y0, y1] = gladko('i_' + n, [odZera ? 0 : lo - m, Math.max(hi + m, odZera ? 10 : -Infinity)]);
+    const o = q.o = osie(g, w, h, t0, t1, odZera ? 0 : y0, y1, jedn(q));
+    g.save(); g.beginPath(); g.rect(o.L, 0, w - o.L - o.R, h); g.clip();
+    linia(g, q.d, o.X, o.Y, f, kol(q.barwa), t0 - 3, 4, t1 + 3); g.restore();
+    crosshair(g, o, h);
+  }
+}
+function pokazListe(z) {
+  $('szuka').textContent = z.szuka ? 'szukam...' : ''; const l = $('lista'); l.textContent = '';
+  for (const u of z.l) {
+    const r = document.createElement('div'), k = document.createElement('div'), m = document.createElement('small'), b = document.createElement('button'), ten = z.cel === u.adres || z.cel === u.nazwa;
+    k.className = 'kto'; k.textContent = u.nazwa || 'bez nazwy'; m.textContent = [u.rodzaj, u.adres, u.sygnal + ' dBm'].filter(Boolean).join(', '); k.append(m);
+    b.textContent = ten ? 'wybrany' : 'polacz'; b.disabled = ten; b.onclick = () => { wyslij('@polacz ' + u.adres); $('wybor').close(); };
+    r.append(k, b); l.append(r);
+  }
+  if (!z.l.length) l.textContent = z.szuka ? 'Szukam czujnikow...' : 'Nic nie widac. Obudz czujnik (ruch, zalozenie paska) i nacisnij szukaj.';
+}
+$('wybierz').onclick = () => { $('wybor').showModal(); wyslij('@szukaj'); };
+$('jeszcze').onclick = () => wyslij('@szukaj');
+$('zamknij').onclick = () => $('wybor').close();
+
+// ---- przyciski ----
+function wyslij(s) { return fetch('/polecenie', { method: 'POST', body: s }); }
+function zaznaczTryb(t) { tryb = String(t); document.querySelectorAll('[data-tryb]').forEach(b => b.classList.toggle('wl', b.dataset.tryb === tryb)); }
+document.querySelectorAll('[data-tryb]').forEach(b => b.onclick = () => { const p = $('prog').value; wyslij('pod ' + b.dataset.tryb + (p ? ' ' + p : '')); zaznaczTryb(b.dataset.tryb); });
+document.querySelectorAll('[data-okno]').forEach(b => b.onclick = () => { okno = +b.dataset.okno; document.querySelectorAll('[data-okno]').forEach(q => q.classList.toggle('wl', q === b)); });
+document.querySelector('[data-okno="15"]').classList.add('wl');
+$('obwod').onchange = () => { obwod = +$('obwod').value || 2105; };
+$('pauza').onclick = () => { pauza = !pauza; $('pauza').classList.toggle('wl', pauza); $('pauza').textContent = pauza ? 'wznow obraz' : 'zatrzymaj obraz'; };
+$('wyslij').onclick = () => { if ($('pol').value) { wyslij($('pol').value); $('pol').value = ''; } };
+$('pol').onkeydown = e => { if (e.key === 'Enter') $('wyslij').onclick(); };
+$('info').onclick = () => wyslij('info');
+$('aktualizuj').onclick = () => wyslij('@wgraj');   // aktualizacja czujnika przez okno
+$('suwak').oninput = () => { przeciaganie = true; const lo = najstarszy() + okno, hi = zegarEkranu(); ustawWid(lo + (hi - lo) * $('suwak').value / 1000); };
+$('suwak').onchange = () => { przeciaganie = false; };
+$('nazywo').onclick = () => ustawWid(null);
+// nagrywanie tylko na zadanie - osobny plik na kazda probe, poza nagraniem malo danych
+let nagr = false, tNagr = 0;
+$('nagraj').onclick = () => wyslij(nagr ? '@nagraj stop' : '@nagraj start ' + $('nazwa_nagr').value);
+setInterval(() => { $('czas_nagr').textContent = nagr ? Math.round(Date.now() / 1000 - tNagr) + ' s' : ''; }, 500);
+
+// ---- strumien z programu ----
+function polacz() {
+  const es = new EventSource('/strumien');
+  es.onmessage = e => { if (!pauza) przyjmij(JSON.parse(e.data)); else bufor.push(JSON.parse(e.data)); };
+  es.onerror = () => { $('status').textContent = 'brak programu podglad.py - uruchom go jeszcze raz'; };
+}
+const bufor = [];
+setInterval(() => { if (!pauza) while (bufor.length) przyjmij(bufor.shift()); }, 200);
+polacz();
+requestAnimationFrame(rysuj);
+</script>
+</body>
+</html>
